@@ -10,6 +10,7 @@ import RythmeMode from './components/RythmeMode';
 import PianoGuideMode from './components/PianoGuideMode';
 import ConnaitreAccords from './components/ConnaitreAccords';
 import SolfegeMode from './components/SolfegeMode';
+import ConnaitreRenversements from './components/ConnaitreRenversements';
 import YouTubeMode from './components/YouTubeMode';
 import AIExercisesMode from './components/AIExercisesMode';
 import Accord7Mode from './components/Accord7Mode';
@@ -88,7 +89,7 @@ const App = () => {
       )}
       {mode === 'renversement' && (
         <motion.div key="renversement" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.5 }}>
-          <RenversementMode onBack={() => setMode('landing')} />
+          <RenversementMode {...pianoProps} onBack={() => setMode('landing')} />
         </motion.div>
       )}
       {mode === 'accord-7' && (
@@ -98,7 +99,7 @@ const App = () => {
       )}
       {mode === 'exo-independance' && (
         <motion.div key="exo-independance" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.5 }}>
-          <ExoIndependanceMode onBack={() => setMode('landing')} />
+          <ExoIndependanceMode {...pianoProps} onBack={() => setMode('landing')} />
         </motion.div>
       )}
       {mode === 'suite-accords' && (
@@ -113,7 +114,7 @@ const App = () => {
       )}
       {mode === 'rythme' && (
         <motion.div key="rythme" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.5 }}>
-          <RythmeMode onBack={() => setMode('landing')} />
+          <RythmeMode {...pianoProps} onBack={() => setMode('landing')} />
         </motion.div>
       )}
       {mode === 'piano-guide' && (
@@ -124,6 +125,11 @@ const App = () => {
       {mode === 'connaitre-accords' && (
         <motion.div key="connaitre-accords" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.5 }}>
           <ConnaitreAccords {...pianoProps} onBack={() => setMode('landing')} />
+        </motion.div>
+      )}
+      {mode === 'connaitre-renversements' && (
+        <motion.div key="connaitre-renversements" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.5 }}>
+          <ConnaitreRenversements {...pianoProps} onBack={() => setMode('landing')} />
         </motion.div>
       )}
       {mode === 'solfege' && (

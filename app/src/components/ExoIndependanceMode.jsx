@@ -1,9 +1,24 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowLeft } from 'lucide-react';
+import { AnimatePresence } from 'framer-motion';
+import Piano from './Piano';
 
-const WHITE_NOTES = ['DO2','RE2','MI2','FA2','SOL2','LA2','SI2','DO3','RE3','MI3','FA3','SOL3','LA3','SI3','DO4','RE4','MI4','FA4','SOL4','LA4','SI4','DO5','RE5','MI5','FA5','SOL5','LA5','SI5','DO6','RE6','MI6','FA6','SOL6','LA6','SI6','DO7'];
-const BLACK_NOTES = ['DO#2','RE#2','FA#2','SOL#2','LA#2','DO#3','RE#3','FA#3','SOL#3','LA#3','DO#4','RE#4','FA#4','SOL#4','LA#4','DO#5','RE#5','FA#5','SOL#5','LA#5','DO#6','RE#6','FA#6','SOL#6','LA#6'];
+const FRENCH_TO_ENGLISH = { 'DO':'C','DO#':'C#','RE':'D','RE#':'D#','MI':'E','FA':'F','FA#':'F#','SOL':'G','SOL#':'G#','LA':'A','LA#':'A#','SI':'B' };
+const ENGLISH_TO_FRENCH = Object.fromEntries(Object.entries(FRENCH_TO_ENGLISH).map(([k,v]) => [v,k]));
+
+const toEnglishNote = (frenchNote) => {
+  const m = frenchNote.match(/^([A-Z#]+)(\d+)$/);
+  if (!m) return frenchNote;
+  return (FRENCH_TO_ENGLISH[m[1]] || m[1]) + m[2];
+};
+
+const toFrenchNote = (englishNote) => {
+  const m = englishNote.match(/^([A-G]#?)(\d+)$/);
+  if (!m) return englishNote;
+  return (ENGLISH_TO_FRENCH[m[1]] || m[1]) + m[2];
+};
+
 const LEFT_HAND = ['DO3','RE3','MI3','FA3','SOL3','LA3','SI3'];
 const RIGHT_HAND = ['DO4','RE4','MI4','FA4','SOL4','LA4','SI4'];
 
@@ -20,7 +35,11 @@ const STYLE_MODES = { 'staccato-left': 'Staccato G · Legato D', 'legato-left': 
 const INTENSITE_MODES = { 'fort-left': 'Fort G · Doucement D', 'doux-left': 'Doucement G · Fort D' };
 const RYTHME_MODES = { 'quatre-un': '4 notes D · 1 note G', 'deux-un': '2 notes D · 1 note G' };
 
-const ExoIndependanceMode = ({ onBack }) => {
+const ExoIndependanceMode = ({
+  volume, reverb, compression, brightness, ambience, preset,
+  onVolumeChange, onReverbChange, onCompressionChange, onBrightnessChange, onAmbienceChange, onPresetChange,
+  sustainActive: sustainActiveProp, getVelocity, onBack,
+}) => {
   const [audioCtx, setAudioCtx] = useState(null);
   const [pressedKeys, setPressedKeys] = useState(new Set());
   const [sMode, setSMode] = useState('staccato-left');
@@ -33,8 +52,6 @@ const ExoIndependanceMode = ({ onBack }) => {
   const [timerMinutes, setTimerMinutes] = useState(5);
   const [timerSeconds, setTimerSeconds] = useState(300);
   const [timerRunning, setTimerRunning] = useState(false);
-  const [showOctaves, setShowOctaves] = useState(false);
-  const [sustain, setSustain] = useState(false);
   const [noteDisplay, setNoteDisplay] = useState('');
   const [velocity, setVelocity] = useState(0);
   const stepRef = useRef(0);
@@ -94,14 +111,6 @@ const ExoIndependanceMode = ({ onBack }) => {
     }, 400);
   }, []);
 
-  const handleMouseDown = useCallback((e, note) => {
-    e.preventDefault();
-    const rect = e.currentTarget.getBoundingClientRect();
-    const relY = (e.clientY - rect.top) / rect.height;
-    const vel = 1.0 - Math.max(0, Math.min(1, relY));
-    pressKey(note, vel);
-  }, [pressKey]);
-
   useEffect(() => {
     const handleGlobalMouseUp = () => setPressedKeys(new Set());
     window.addEventListener('mouseup', handleGlobalMouseUp);
@@ -110,7 +119,6 @@ const ExoIndependanceMode = ({ onBack }) => {
 
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if (e.key === ' ') { e.preventDefault(); setSustain(s => !s); return; }
       const note = KEY_MAP[e.key.toLowerCase()];
       if (note && !pressedKeys.has(note)) pressKey(note, 0.6);
     };
@@ -255,7 +263,16 @@ const ExoIndependanceMode = ({ onBack }) => {
   };
 
   const timerStr = `${Math.floor(timerSeconds / 60).toString().padStart(2, '0')}:${(timerSeconds % 60).toString().padStart(2, '0')}`;
-  const ww = Math.max(12, Math.floor((window.innerWidth * 0.98 - 20) / WHITE_NOTES.length));
+
+  const handlePianoPlay = useCallback((noteName, velocity) => {
+    pressKey(toFrenchNote(noteName), velocity || 0.7);
+  }, [pressKey]);
+
+  const handlePianoStop = useCallback((noteName) => {
+    releaseKey(toFrenchNote(noteName));
+  }, [releaseKey]);
+
+  const targetNotes = [...pressedKeys].map(toEnglishNote);
 
   const updateSMode = (key) => {
     setSMode(key);
@@ -273,11 +290,17 @@ const ExoIndependanceMode = ({ onBack }) => {
   const invertI = () => updateIMode(iMode === 'fort-left' ? 'doux-left' : 'fort-left');
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-zinc-900 via-zinc-950 to-black text-white overflow-x-hidden">
+    <div className="min-h-screen bg-gradient-to-b from-zinc-900 via-zinc-950 to-black text-white">
+      <div className="fixed inset-0">
+        <div className="absolute inset-0 bg-gradient-to-b from-zinc-900/50 to-transparent" />
+        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-emerald-500/5 rounded-full blur-[100px]" />
+      </div>
       <div className="relative z-10 min-h-screen flex flex-col px-2 sm:px-4 py-2">
-        <motion.button onClick={onBack} className="self-start flex items-center gap-2 text-zinc-400 hover:text-white transition-colors mb-1" whileHover={{ x: -3 }}>
-          <ArrowLeft className="w-5 h-5" /><span className="text-sm">Back</span>
-        </motion.button>
+        <div className="flex items-center justify-between px-2 mb-2">
+          <motion.button onClick={onBack} className="flex items-center gap-2 text-zinc-400 hover:text-white transition-colors" whileHover={{ x: -3 }}>
+            <ArrowLeft className="w-5 h-5" /><span className="text-sm">Retour</span>
+          </motion.button>
+        </div>
 
         {/* Three exercise panels */}
         <div className="w-full max-w-[1050px] mx-auto grid grid-cols-1 sm:grid-cols-3 gap-2 mb-2">
@@ -344,112 +367,40 @@ const ExoIndependanceMode = ({ onBack }) => {
         </div>
 
         {/* BPM + Timer row */}
-        <div className="w-full max-w-[1050px] mx-auto mb-2 flex items-center gap-2 justify-center">
-          <div className="flex items-center gap-1 bg-zinc-800/40 rounded-lg px-3 py-1 border border-zinc-700/30">
-            <span className="text-[8px] text-zinc-500">🐢</span>
-            <input type="range" min="40" max="160" step="5" value={bpm} onChange={(e) => setBpm(parseInt(e.target.value))} className="w-24 h-1 accent-cyan-500" />
-            <span className="text-[8px] text-zinc-500">🐇</span>
-            <span className="text-[9px] font-mono text-cyan-400 min-w-[36px]">{bpm} BPM</span>
+        <div className="w-full max-w-[1050px] mx-auto mb-2 flex items-center gap-3 justify-center flex-wrap">
+          <div className="flex items-center gap-2 bg-zinc-800/40 rounded-xl px-4 py-2 border border-zinc-700/30">
+            <span className="text-xs text-zinc-500">🐢</span>
+            <input type="range" min="40" max="160" step="5" value={bpm} onChange={(e) => setBpm(parseInt(e.target.value))} className="w-28 h-1.5 accent-cyan-500" />
+            <span className="text-xs text-zinc-500">🐇</span>
+            <span className="text-sm font-mono text-cyan-400 min-w-[48px] font-bold">{bpm} BPM</span>
           </div>
-          <div className="flex items-center gap-1 bg-zinc-800/40 rounded-lg px-3 py-1 border border-zinc-700/30">
+          <div className="flex items-center gap-2 bg-zinc-800/40 rounded-xl px-4 py-2 border border-zinc-700/30">
             <span className="text-[8px]">⏱️</span>
-            <input type="number" min="0" max="120" value={timerMinutes} onChange={(e) => { const v = parseInt(e.target.value) || 0; setTimerMinutes(v); if (!timerRunning) setTimerSeconds(v * 60); }} className="w-9 bg-zinc-900 text-white border border-zinc-600 rounded px-1 py-0.5 text-[8px] text-center" />
-            <span className="text-[8px] text-zinc-500">min</span>
-            <span className="font-mono text-[11px] text-emerald-400 min-w-[32px] text-center">{timerStr}</span>
-            <button onClick={toggleTimer} className="px-1.5 py-0.5 text-[7px] bg-zinc-700 text-zinc-400 rounded hover:text-white">{timerRunning ? '⏸' : '▶'}</button>
-            <button onClick={resetTimer} className="px-1.5 py-0.5 text-[7px] bg-zinc-700 text-zinc-400 rounded hover:text-white">↺</button>
+            <input type="number" min="0" max="120" value={timerMinutes} onChange={(e) => { const v = parseInt(e.target.value) || 0; setTimerMinutes(v); if (!timerRunning) setTimerSeconds(v * 60); }} className="w-14 bg-zinc-900 text-white border border-zinc-600 rounded px-2 py-1 text-sm text-center" />
+            <span className="text-xs text-zinc-500">min</span>
+            <span className="font-mono text-3xl text-emerald-400 min-w-[80px] text-center font-bold">{timerStr}</span>
+            <button onClick={toggleTimer} className="px-4 py-2 text-sm font-bold bg-zinc-700 hover:bg-zinc-600 text-white rounded-lg transition-all active:scale-95">{timerRunning ? '⏸' : '▶ Démarrer'}</button>
+            <button onClick={resetTimer} className="px-4 py-2 text-sm font-bold bg-zinc-700 hover:bg-zinc-600 text-white rounded-lg transition-all active:scale-95">↺ Rafraîchir</button>
           </div>
         </div>
 
         {/* Piano */}
-        <div className="w-full max-w-[1050px] mx-auto" style={{ perspective: '1400px' }}>
-          <div className="bg-gradient-to-b from-zinc-700 via-zinc-800 to-black rounded-xl shadow-2xl p-3 border border-white/10">
-            <div className="flex items-center justify-between bg-zinc-800/80 rounded-lg px-3 py-2 mb-2 shadow-inner">
-              <div>
-                <div className="text-sm font-black tracking-widest bg-gradient-to-b from-zinc-300 to-zinc-500 text-transparent bg-clip-text">YAMAHA</div>
-                <div className="text-[7px] text-zinc-600 tracking-widest">PSR-E453 · 61 TOUCHES</div>
-              </div>
-              <div className="flex gap-1">
-                {['▲','▼','▶','⏸','⏹'].map(s => (
-                  <button key={s} className="text-[8px] bg-zinc-700 text-zinc-400 rounded px-1.5 py-0.5 shadow-md active:scale-90">{s}</button>
-                ))}
-                <div className="w-4 h-4 rounded-full bg-gradient-to-br from-zinc-500 to-zinc-900 shadow-md" />
-              </div>
-              <div className="bg-emerald-950 rounded px-2 py-1 text-[8px] font-mono text-emerald-400 shadow-inner border border-zinc-800 flex gap-2">
-                <span>GrandPno</span><span>001</span>
-              </div>
-            </div>
-
-            <div className="flex gap-2 mb-2">
-              <div className="w-[60px] h-6 bg-black rounded grid grid-cols-8 p-1 gap-px">
-                {Array.from({length:32}).map((_,i) => <div key={i} className="w-px h-px bg-zinc-900 rounded-full" />)}
-              </div>
-              <div className="flex-1 bg-zinc-900/50 rounded flex items-center justify-center gap-1">
-                <button className="text-[7px] bg-zinc-700 text-zinc-400 rounded px-1.5 py-0.5">MENU</button>
-                <button className="text-[7px] bg-zinc-700 text-zinc-400 rounded px-1.5 py-0.5">EXIT</button>
-                <button onClick={() => setSustain(s => !s)} className={`text-[7px] rounded px-1.5 py-0.5 ${sustain ? 'bg-zinc-500 text-white' : 'bg-zinc-700 text-zinc-400'}`}>SUSTAIN</button>
-                <button onClick={() => setShowOctaves(s => !s)} className={`text-[7px] rounded px-1.5 py-0.5 ${showOctaves ? 'bg-zinc-500 text-white' : 'bg-zinc-700 text-zinc-400'}`}>🎹 OCTAVES</button>
-              </div>
-              <div className="w-[60px] h-6 bg-black rounded grid grid-cols-8 p-1 gap-px">
-                {Array.from({length:32}).map((_,i) => <div key={i} className="w-px h-px bg-zinc-900 rounded-full" />)}
-              </div>
-            </div>
-
-            <div className="bg-black/80 rounded p-1">
-              <div className="h-[130px] overflow-hidden rounded-sm relative">
-                <div className="flex h-full" style={{ width: ww * WHITE_NOTES.length }}>
-                  {WHITE_NOTES.map((note) => {
-                    const isLeft = LEFT_HAND.includes(note);
-                    const isRight = RIGHT_HAND.includes(note);
-                    const isPressed = pressedKeys.has(note);
-                    let style = {};
-                    if (isPressed) {
-                      style = isLeft
-                        ? { background: 'linear-gradient(180deg, #f08080 0%, #d05050 38%, #b03030 100%)', boxShadow: '1px 0 0 rgba(0,0,0,0.1), 0 2px 0 #803030, 0 0 18px rgba(255,100,100,0.7)', transform: 'translateY(3px)' }
-                        : isRight
-                        ? { background: 'linear-gradient(180deg, #8080f0 0%, #5050d0 38%, #3030b0 100%)', boxShadow: '1px 0 0 rgba(0,0,0,0.1), 0 2px 0 #303080, 0 0 18px rgba(100,100,255,0.7)', transform: 'translateY(3px)' }
-                        : { background: 'linear-gradient(180deg, #e8e8e8 0%, #d0d0d0 38%, #b8b8b8 100%)', boxShadow: '1px 0 0 rgba(0,0,0,0.1), 0 2px 0 #999, 0 0 10px rgba(0,0,0,0.15)', transform: 'translateY(3px)' };
-                    } else {
-                      style = isLeft
-                        ? { background: 'linear-gradient(180deg, #ffe0e0 0%, #ffcccc 12%, #f0b8b8 55%, #e8a8a8 82%, #d89898 100%)', boxShadow: '1px 0 0 rgba(0,0,0,0.13), -1px 0 0 rgba(255,200,200,0.5), 0 5px 0 #b89090, 0 7px 5px rgba(0,0,0,0.28)' }
-                        : isRight
-                        ? { background: 'linear-gradient(180deg, #e0e0ff 0%, #ccccff 12%, #b8b8f0 55%, #a8a8e8 82%, #9898d8 100%)', boxShadow: '1px 0 0 rgba(0,0,0,0.13), -1px 0 0 rgba(200,200,255,0.5), 0 5px 0 #8080b0, 0 7px 5px rgba(0,0,0,0.28)' }
-                        : { background: 'linear-gradient(180deg, #ffffff 0%, #f8f8f8 12%, #f0f0ee 55%, #e8e8e6 82%, #ddd 100%)', boxShadow: '1px 0 0 rgba(0,0,0,0.13), -1px 0 0 rgba(255,255,255,0.42), 0 5px 0 #c0c0be, 0 7px 5px rgba(0,0,0,0.28)' };
-                    }
-                    return (
-                      <div key={note} className="relative cursor-pointer select-none flex-shrink-0" style={{ width: ww, height: '100%' }}>
-                        <div onMouseDown={(e) => handleMouseDown(e, note)} className="rounded-b transition-all duration-75" style={{ height: 'calc(100% - 3px)', ...style }} />
-                        {note.startsWith('DO') && (
-                          <span className={`absolute bottom-0.5 left-1/2 -translate-x-1/2 text-[5px] px-0.5 rounded-full bg-amber-400/80 text-black z-10 ${showOctaves ? '' : 'hidden'}`}>{note}</span>
-                        )}
-                      </div>
-                    );
-                  })}
-                  {(() => {
-                    let bi = 0;
-                    return WHITE_NOTES.map((note, i) => {
-                      const base = note.replace(/[0-9]/g, '');
-                      if (!['DO','RE','FA','SOL','LA'].includes(base) || bi >= BLACK_NOTES.length) return null;
-                      const bk = BLACK_NOTES[bi++];
-                      const isPressed = pressedKeys.has(bk);
-                      return (
-                        <div key={bk} onMouseDown={(e) => handleMouseDown(e, bk)}
-                          className={`absolute top-0 h-[78px] rounded-b cursor-pointer z-10 transition-all duration-75 ${isPressed ? 'bg-gradient-to-b from-purple-400 to-purple-700 translate-y-[3px]' : 'bg-gradient-to-b from-zinc-600 to-black'}`}
-                          style={{ width: Math.max(ww * 0.5, 9), left: ((i + 1) * ww) - Math.max(ww * 0.5, 9) / 2 }} />
-                      );
-                    });
-                  })()}
-                </div>
-              </div>
-            </div>
-          </div>
+        <div className="w-full max-w-[1200px] mx-auto flex-1 flex flex-col items-center justify-center pb-4">
+          <Piano
+            volume={volume} reverb={reverb} compression={compression} brightness={brightness} ambience={ambience} preset={preset}
+            onVolumeChange={onVolumeChange} onReverbChange={onReverbChange} onCompressionChange={onCompressionChange}
+            onBrightnessChange={onBrightnessChange} onAmbienceChange={onAmbienceChange} onPresetChange={onPresetChange}
+            targetNotes={targetNotes} playNote={handlePianoPlay} stopNote={handlePianoStop} sustainActive={sustainActiveProp} getVelocity={getVelocity}
+          />
         </div>
 
-        <div className="text-center mt-1 text-[10px] font-mono text-emerald-500 min-h-4">{noteDisplay || '—'}</div>
-        {pressedKeys.size > 0 && (
-          <div className="text-center text-[7px] text-zinc-500">{velocity}% vélocité</div>
-        )}
-        <div className="text-[8px] text-zinc-600 text-center mt-1">
+        <div className="h-8 flex items-center justify-center gap-3">
+          <span className="text-[10px] font-mono text-emerald-600/70">{noteDisplay || '—'}</span>
+          {pressedKeys.size > 0 && (
+            <span className="text-[7px] text-zinc-500">{velocity}% vélocité</span>
+          )}
+        </div>
+        <div className="text-[8px] text-zinc-600 text-center">
           Clavier A→L = DO3→DO5 | Espace Sustain | Cliquez haut = Fort, bas = Doux | <span className="text-red-400">🔴 G (DO3-SI3)</span> | <span className="text-blue-400">🔵 D (DO4-SI4)</span>
         </div>
       </div>
